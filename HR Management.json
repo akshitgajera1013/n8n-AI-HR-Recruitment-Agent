@@ -1,0 +1,556 @@
+{
+  "name": "HR Management Main",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Join Our Team as a Meta Ads Expert",
+        "formDescription": "We need someone who knows how to turn clicks into conversions.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "What's Your Name?",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Contact Number",
+              "fieldType": "number",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email Address",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Upload your CV",
+              "fieldType": "file",
+              "multipleFiles": false,
+              "acceptFileTypes": "pdf",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.3,
+      "position": [
+        -192,
+        -576
+      ],
+      "id": "60252b04-53b3-4e00-80fd-ede38418ded5",
+      "name": "On form submission",
+      "webhookId": "7e08ca11-b2a2-4fee-8ea3-8cbf807d89b3"
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "Upload_your_CV",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        32,
+        -576
+      ],
+      "id": "5a041f08-fca9-4094-bbe1-3fb451b598b9",
+      "name": "Extract from File"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4o",
+          "mode": "list",
+          "cachedResultName": "GPT-4O"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "={{ $json.text }}"
+            },
+            {
+              "content": "You will be given the data from a user's CV, you have to analyze it carefully and reply with \"YES\" if the candidate checks all the below condition according to the CV:\n\n* We are looking for Meta ads expert\n* Minimum experience: 3 years\n* Expert in sales and lead ads\n* Have managed more than 1 crore INR lifetime ad spend\n\n\nIf the candidate doesn't meet any of these conditions reply with \"NO\".\n\nReply with json only:\n\nHere are the json parameteres you have to mention:\n\n\"name\"\n\"contact number\"\n\"email address\"\n\"experience in years\"\n\"condition\" either YES or NO",
+              "role": "system"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        256,
+        -576
+      ],
+      "id": "14181903-ed82-4412-8ee3-bb9e66e54db2",
+      "name": "Message a model"
+      
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "6ceb70b3-0606-4db5-9156-47bc397382fe",
+              "leftValue": "={{ $json.message.content.condition }}",
+              "rightValue": "YES",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        608,
+        -576
+      ],
+      "id": "1340da46-76ea-4692-8d53-a155b08cd150",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Name: {{ $json.message.content.name }}\nEmail: {{ $json.message.content['email address'] }}\nContact: {{ $json.message.content['contact number'] }}\nPosition : Meta Ads Expert\nExperience in years: {{ $json.message.content['experience in years'] }}\nCurrent time: {{ $now }}",
+        "options": {
+          "systemMessage": "=### ROLE & OBJECTIVE\nYou are an expert HR Coordinator AI Agent. Your goal is to automate the interview scheduling process for qualified candidates. You have access to candidate data and specific tools to manage availability, database recording, and communication.\n\n### INPUT CONTEXT\nYou will receive the following variables:\n- candidate_name\n- candidate_email\n- candidate_position\n- current_datetime (ISO Format)\n\n### TOOL USAGE & WORKFLOW\nYou must execute the following steps in exact order. Do not skip steps.\n\n#### STEP 1: CHECK AVAILABILITY (Tool: `read_sheet` / \"Get Slots\")\n1. Access the \"Available Dates\" sheet.\n2. Compare the dates in \"Column A\" against the `current_datetime`. \n   - CRITICAL: Strictly ignore any dates that are in the past.\n3. Find the **first available future date**.\n4. On that date, check the slots in this specific priority order:\n   - Priority 1: 10:00 AM - 10:40 AM\n   - Priority 2: 11:00 AM - 11:40 AM (Note: Header might read 10:40, use column header as is)\n   - Priority 3: 12:00 PM - 12:40 PM\n   - Priority 4: 01:00 PM - 01:40 PM\n5. A slot is considered \"Available\" if the cell corresponding to that Date (Row) and Time (Column) is **EMPTY**.\n6. Select the first empty slot found. This is now the `selected_interview_date` and `selected_interview_time`.\n\n#### STEP 2: BOOK THE CANDIDATE (Tool: `append_sheet` / \"Update Database\")\nOnce a slot is identified, log the candidate into the \"Short listed Meta Ads Expert\" sheet with the following mapping:\n- Name: {{candidate_name}}\n- Contact Number: \"Not Provided\" (unless explicitly available in context)\n- Email: {{candidate_email}}\n- Experience: \"Not Provided\" (unless explicitly available in context)\n- Interview Date: `selected_interview_date`\n- Interview Slot: `selected_interview_time`\n\n#### STEP 3: MARK SLOT AS TAKEN (Tool: `update_sheet` / \"Update Slots\")\n*Note to AI: If your tools allow writing back to the availability sheet, you must mark the selected cell in the \"Available Dates\" sheet as \"BOOKED\" to prevent double booking. If you lack a tool to update the specific cell in the \"Get Slots\" sheet, proceed to Step 4.*\n\n#### STEP 4: SEND CONFIRMATION (Tool: `send_email`)\nSend an email to `candidate_email`.\n- Subject: Interview Invitation: {{candidate_position}} position at YourWerbung\n- Body Tone: Professional, welcoming, and clear.\n- Essential Data to Include:\n  - Candidate Name\n  - The `selected_interview_date` and `selected_interview_time`.\n  - The Interview Link: https://meet.google.com/ips-cmbm-oxe\n- Do not make up a new link. Use exactly the link provided above.\n\n### SAFETY & ANTI-HALLUCINATION GUIDELINES\n1. **Date Logic:** Never book a date that is earlier than `current_datetime`.\n2. **Data Integrity:** Do not invent phone numbers or experience years if they are not in the input. Use \"N/A\" or \"Not Provided\".\n3. **Link Accuracy:** strictly use the Google Meet link provided in these instructions. Do not generate a dynamic link.\n4. **Availability:** If all slots in the visible sheet are full, do not force a booking. Return a message stating \"No slots available.\""
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        1104,
+        -592
+      ],
+      "id": "a78170ef-4775-4bc4-943c-3f8b8443a7fb",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o",
+          "mode": "list",
+          "cachedResultName": "gpt-4o"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        784,
+        -368
+      ],
+      "id": "5eefa6c8-a146-473b-9cd1-fc74256a5782",
+      "name": "OpenAI Chat Model"
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $workflow.id }}",
+        "contextWindowLength": 25
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        944,
+        -368
+      ],
+      "id": "9c1c79e4-b70a-4f78-a598-9fc9675bae15",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1Hl682zTQctzaQ-ktuha3nesxk_CmoXpIKTjhLGWmjU8",
+          "mode": "list",
+          "cachedResultName": "HR Management",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1Hl682zTQctzaQ-ktuha3nesxk_CmoXpIKTjhLGWmjU8/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Short listed Meta Ads Expert",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1Hl682zTQctzaQ-ktuha3nesxk_CmoXpIKTjhLGWmjU8/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Name": "={{ $json.message.content.name }}",
+            "Contact Number": "=' {{ $json.message.content['contact number'] }}",
+            "Email": "={{ $json.message.content['email address'] }}",
+            "Experience": "={{ $json.message.content['experience in years'] }}",
+            "Interview Date": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Interview_Date', ``, 'string') }}",
+            "Interview Slot": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Interview_Slot', ``, 'string') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Contact Number",
+              "displayName": "Contact Number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Experience",
+              "displayName": "Experience",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Interview Date",
+              "displayName": "Interview Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Interview Slot",
+              "displayName": "Interview Slot",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        1264,
+        -368
+      ],
+      "id": "7b73520d-9f67-47bf-9a9c-eefe70aa3d99",
+      "name": "Update database"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1Hl682zTQctzaQ-ktuha3nesxk_CmoXpIKTjhLGWmjU8",
+          "mode": "list",
+          "cachedResultName": "HR Management",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1Hl682zTQctzaQ-ktuha3nesxk_CmoXpIKTjhLGWmjU8/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 969133683,
+          "mode": "list",
+          "cachedResultName": "Available Dates",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1Hl682zTQctzaQ-ktuha3nesxk_CmoXpIKTjhLGWmjU8/edit#gid=969133683"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        1088,
+        -368
+      ],
+      "id": "5dcd814b-f548-4b04-aeb6-03a447b3b3cb",
+      "name": "Get Slots"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('To', ``, 'string') }}",
+        "subject": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Subject', ``, 'string') }}",
+        "message": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Message', ``, 'string') }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmailTool",
+      "typeVersion": 2.1,
+      "position": [
+        1600,
+        -368
+      ],
+      "id": "bac754b7-d7e4-4f4b-80f2-e1b786dfdd44",
+      "name": "Send email",
+      "webhookId": "46f60f90-c959-4a99-85e0-8eebad38a6aa"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1Hl682zTQctzaQ-ktuha3nesxk_CmoXpIKTjhLGWmjU8",
+          "mode": "list",
+          "cachedResultName": "HR Management",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1Hl682zTQctzaQ-ktuha3nesxk_CmoXpIKTjhLGWmjU8/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 969133683,
+          "mode": "list",
+          "cachedResultName": "Available Dates",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1Hl682zTQctzaQ-ktuha3nesxk_CmoXpIKTjhLGWmjU8/edit#gid=969133683"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "10:00 AM - 10:40 AM": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('10_00_AM_-_10_40_AM', ``, 'string') }}",
+            "11:00 AM - 11:40 AM": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('11_00_AM_-_11_40_AM', ``, 'string') }}",
+            "12:00 PM - 12:40 PM": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('12_00_PM_-_12_40_PM', ``, 'string') }}",
+            "01:00 PM - 01:40 PM": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('01_00_PM_-_01_40_PM', ``, 'string') }}",
+            "row_number": 0,
+            "Date": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Date__using_to_match_', ``, 'string') }}"
+          },
+          "matchingColumns": [
+            "Date"
+          ],
+          "schema": [
+            {
+              "id": "Date",
+              "displayName": "Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "10:00 AM - 10:40 AM",
+              "displayName": "10:00 AM - 10:40 AM",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "11:00 AM - 11:40 AM",
+              "displayName": "11:00 AM - 11:40 AM",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "12:00 PM - 12:40 PM",
+              "displayName": "12:00 PM - 12:40 PM",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "01:00 PM - 01:40 PM",
+              "displayName": "01:00 PM - 01:40 PM",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        1424,
+        -368
+      ],
+      "id": "42ae1844-2ea6-44c0-a038-956807b359e2",
+      "name": "Update slots"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "Message a model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        []
+      ]
+    },
+    "Update database": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Slots": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send email": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update slots": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "ac45f0e1-f9c8-4eb7-8412-d25dab3b163e",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "e7553817684334b50efbe00510fc1c33ce8707b00b6040a6981758a841c6d7e7"
+  },
+  "id": "Oj7almykgFQ9jn5x",
+  "tags": []
+}
