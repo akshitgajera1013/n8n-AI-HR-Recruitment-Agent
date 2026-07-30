@@ -12,6 +12,16 @@
 
 ---
 
+
+#UI
+![Output](images/1.png)
+
+![Output](images/2.png)
+
+![Output](images/3.png)
+
+
+
 # 📌 Overview
 
 Hiring teams spend a significant amount of time manually reviewing resumes, verifying candidate eligibility, scheduling interviews, maintaining recruitment databases, and sending emails.
